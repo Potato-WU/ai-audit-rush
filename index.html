@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI 过审大作战 · 凌晨两点值班室 — 热点入戏互动游戏</title>
+  <style>
+    :root {
+      --bg: #080B14;
+      --panel: #11182A;
+      --card: #161F35;
+      --border: rgba(148, 163, 184, 0.22);
+      --cyan: #22D3EE;
+      --green: #10B981;
+      --red: #F43F5E;
+      --amber: #F59E0B;
+      --purple: #A855F7;
+      --text: #F8FAFC;
+      --dim: #94A3B8;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 0%, #151E38 0%, #070A12 72%);
+      color: var(--text); font-family: var(--sans);
+      user-select: none; -webkit-user-select: none;
+    }
+
+    /* Ambient particle & grid canvas */
+    #fxCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 1;
+    }
+
+    /* Live Danmaku layer */
+    #danmakuLayer {
+      position: fixed; top: 112px; left: 0; right: 0; height: 74px;
+      pointer-events: none; z-index: 4; overflow: hidden;
+    }
+    .danmaku {
+      position: absolute; white-space: nowrap;
+      font-size: 13px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255,255,255,0.12);
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+      animation: flyDanmaku linear forwards;
+    }
+    @keyframes flyDanmaku {
+      from { transform: translateX(105vw); }
+      to { transform: translateX(-110%); }
+    }
+
+    .app {
+      position: relative; z-index: 5;
+      width: 100%; max-width: 560px; height: 100%;
+      margin: 0 auto; display: flex; flex-direction: column;
+      padding: 12px 14px 14px; gap: 10px;
+    }
+
+    /* Top HUD */
+    .hud-top {
+      display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 8px;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      border-radius: 14px; padding: 8px 12px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .hud-top.fever {
+      border-color: var(--amber);
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.4);
+    }
+    .stat-box .k { font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
+    .stat-box .v {
+      font-size: 19px; font-weight: 900; font-family: var(--mono);
+      font-variant-numeric: tabular-nums; color: #FFFFFF; line-height: 1.15;
+    }
+    .stat-box .v.cyan { color: var(--cyan); }
+    .stat-box .v.amber { color: var(--amber); }
+    .stat-box .v.danger { color: var(--red); animation: pulse 0.5s infinite; }
+    @keyframes pulse { 50% { opacity: 0.5; } }
+
+    .san-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .san-bar {
+      width: 100%; height: 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.1); overflow: hidden;
+    }
+    .san-fill {
+      height: 100%; width: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #F43F5E, #F59E0B, #10B981);
+      transition: width 0.25s ease;
+    }
+
+    .mute-btn {
+      width: 34px; height: 34px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.8);
+      color: var(--text); font-size: 15px; cursor: pointer; display: grid; place-items: center;
+    }
+
+    /* Status ticker */
+    .ticker-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 12px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+      font-size: 12px; color: var(--dim);
+    }
+    #elTicker { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .combo-pill {
+      padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: 12px;
+      background: rgba(34, 211, 238, 0.14); color: var(--cyan); border: 1px solid rgba(34,211,238,0.3);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .combo-pill.fever {
+      background: linear-gradient(135deg, #F59E0B, #F43F5E); color: #FFF; border-color: #FEF3C7;
+    }
+
+    /* Card Arena */
+    .arena {
+      position: relative; flex: 1; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+      perspective: 900px;
+    }
+
+    .swipe-hint-side {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      font-size: 11px; font-weight: 800; letter-spacing: 0.1em;
+      writing-mode: vertical-rl; opacity: 0.46; pointer-events: none;
+    }
+    .swipe-hint-side.left { left: -24px; color: var(--red); }
+    .swipe-hint-side.right { right: -24px; color: var(--green); }
+    @media (max-width: 560px) { .swipe-hint-side { display: none; } }
+
+    .ticket-card {
+      position: relative; width: 100%; max-width: 440px;
+      background: linear-gradient(165deg, #1A2540 0%, #10182B 100%);
+      border: 1.5px solid rgba(148, 163, 184, 0.32);
+      border-radius: 20px; padding: 18px 18px 16px;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.08);
+      cursor: grab; touch-action: none;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      will-change: transform;
+    }
+    .ticket-card:active { cursor: grabbing; }
+    .ticket-card.preview-pass {
+      border-color: var(--green);
+      box-shadow: 0 0 36px rgba(16, 185, 129, 0.45);
+    }
+    .ticket-card.preview-reject {
+      border-color: var(--red);
+      box-shadow: 0 0 36px rgba(244, 63, 94, 0.45);
+    }
+
+    .stamp-badge {
+      position: absolute; top: 62%; padding: 5px 14px; z-index: 6;
+      border-radius: 8px; font-size: 18px; font-weight: 900;
+      letter-spacing: 0.12em; border: 3px solid; opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.1s ease;
+    }
+    .stamp-badge.pass {
+      left: 16px; color: var(--green); border-color: var(--green);
+      background: rgba(16, 185, 129, 0.22); transform: translateY(-50%) rotate(-12deg);
+    }
+    .stamp-badge.reject {
+      right: 16px; color: var(--red); border-color: var(--red);
+      background: rgba(244, 63, 94, 0.22); transform: translateY(-50%) rotate(12deg);
+    }
+
+    .ticket-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px; gap: 8px;
+    }
+    .tag-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
+      background: rgba(34, 211, 238, 0.14); color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+    }
+    .pill.model {
+      background: rgba(168, 85, 247, 0.16); color: #D8B4FE;
+      border-color: rgba(168, 85, 247, 0.34); font-family: var(--mono);
+    }
+    .ticket-id { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+
+    .ticket-title {
+      font-size: 19px; font-weight: 800; line-height: 1.32; color: #FFF;
+      margin-bottom: 10px;
+    }
+
+    .preview-box {
+      background: rgba(6, 10, 20, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 13px; margin-bottom: 12px;
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+      color: #E2E8F0; white-space: pre-wrap;
+    }
+    .preview-box .hl-bad { color: #FB7185; font-weight: 700; }
+    .preview-box .hl-good { color: #34D399; font-weight: 700; }
+    .preview-box .hl-warn { color: #FBBF24; font-weight: 700; }
+
+    .ticket-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--dim);
+      border-top: 1px dashed rgba(148, 163, 184, 0.22); padding-top: 10px;
+    }
+    .ai-conf { color: var(--amber); font-weight: 700; }
+
+    /* Feedback banner */
+    .feedback-toast {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 7px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 800; opacity: 0; pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis;
+    }
+    .feedback-toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+    .feedback-toast.ok { background: rgba(16, 185, 129, 0.94); color: #022C22; }
+    .feedback-toast.err { background: rgba(244, 63, 94, 0.94); color: #FFF1F2; }
+
+    /* Action Buttons */
+    .controls {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .btn-decide {
+      border: none; border-radius: 16px; padding: 14px 12px;
+      font-size: 16px; font-weight: 900; letter-spacing: 0.04em;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .btn-decide:active { transform: scale(0.95); }
+    .btn-reject {
+      background: linear-gradient(135deg, #F43F5E 0%, #BE123C 100%);
+      color: #FFF; box-shadow: 0 8px 22px rgba(244, 63, 94, 0.35);
+    }
+    .btn-pass {
+      background: linear-gradient(135deg, #10B981 0%, #047857 100%);
+      color: #FFF; box-shadow: 0 8px 22px rgba(16, 185, 129, 0.35);
+    }
+    .kbd-hint {
+      font-size: 11px; opacity: 0.78; font-weight: 600;
+      padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,0.25);
+    }
+
+    /* Crisis Overlay */
+    .crisis-overlay {
+      position: fixed; inset: 0; z-index: 30;
+      background: rgba(18, 4, 12, 0.88); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .crisis-overlay.show { display: flex; }
+    .crisis-box {
+      width: 100%; max-width: 440px;
+      background: linear-gradient(160deg, #270C17 0%, #120915 100%);
+      border: 2px solid var(--red); border-radius: 20px; padding: 20px;
+      text-align: center; box-shadow: 0 0 45px rgba(244, 63, 94, 0.5);
+    }
+    .crisis-alarm {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: var(--red); color: #FFF; font-size: 12px; font-weight: 900;
+      letter-spacing: 0.1em; margin-bottom: 10px;
+    }
+    .crisis-title { font-size: 22px; font-weight: 900; color: #FFF; margin-bottom: 8px; }
+    .crisis-desc { font-size: 13px; color: #FDA4AF; line-height: 1.5; margin-bottom: 14px; }
+    .crisis-meter {
+      width: 100%; height: 14px; background: rgba(255,255,255,0.12);
+      border-radius: 999px; overflow: hidden; margin-bottom: 14px;
+    }
+    .crisis-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #F59E0B, #10B981);
+      transition: width 0.08s linear;
+    }
+    .crisis-btn {
+      width: 100%; border: none; border-radius: 14px; padding: 16px;
+      font-size: 18px; font-weight: 900; color: #1A050A;
+      background: linear-gradient(135deg, #FEF08A, #F59E0B);
+      box-shadow: 0 8px 25px rgba(245, 158, 11, 0.45); cursor: pointer;
+    }
+    .crisis-btn:active { transform: scale(0.95); }
+    .crisis-targets {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+      margin-bottom: 10px;
+    }
+    .voice-bubble {
+      border: 1.5px solid #4ADE80; background: #14532D; color: #DCFCE7;
+      border-radius: 12px; padding: 10px 14px; font-size: 14px; font-weight: 800;
+      cursor: pointer; animation: wiggle 0.4s infinite alternate;
+    }
+    @keyframes wiggle { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+
+    /* Start / End Modal */
+    .screen-modal {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(6, 10, 20, 0.9); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .screen-modal.show { display: flex; }
+    .modal-panel {
+      width: 100%; max-width: 440px;
+      background: linear-gradient(165deg, #162038 0%, #0D1426 100%);
+      border: 1.5px solid rgba(34, 211, 238, 0.4);
+      border-radius: 22px; padding: 22px; text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    }
+    .badge-top {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14); color: var(--cyan);
+      font-size: 11px; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 10px;
+    }
+    .modal-panel h1 { font-size: 26px; font-weight: 900; margin-bottom: 8px; }
+    .modal-panel p.sub { font-size: 13.5px; color: var(--dim); line-height: 1.6; margin-bottom: 16px; }
+    .rules-list {
+      text-align: left; background: rgba(6, 10, 20, 0.6);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; margin-bottom: 18px; font-size: 12.5px; line-height: 1.7;
+      color: #CBD5E1;
+    }
+    .rules-list b { color: #FFF; }
+    .start-cta {
+      width: 100%; border: none; border-radius: 14px; padding: 14px;
+      font-size: 16px; font-weight: 900; cursor: pointer;
+      background: linear-gradient(135deg, #22D3EE, #3B82F6);
+      color: #041320; box-shadow: 0 10px 26px rgba(34, 211, 238, 0.35);
+    }
+    .rank-pill {
+      display: inline-block; margin: 10px 0 8px; padding: 7px 20px;
+      border-radius: 999px; font-size: 20px; font-weight: 900;
+      background: linear-gradient(135deg, #FDE047, #F97316); color: #1E0A02;
+    }
+    .report-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 18px;
+    }
+    .r-cell {
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 6px;
+    }
+    .r-cell .k { font-size: 11px; color: var(--dim); }
+    .r-cell .v { font-size: 18px; font-weight: 900; color: var(--cyan); margin-top: 3px; font-family: var(--mono); }
+  </style>
+</head>
+<body>
+  <canvas id="fxCanvas"></canvas>
+  <div id="danmakuLayer"></div>
+
+  <div class="app">
+    <div class="hud-top" id="hudTop">
+      <div class="stat-box">
+        <div class="k">上线热度 SCORE</div>
+        <div class="v cyan" id="elScore">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="k">距下班 TIME</div>
+        <div class="v amber" id="elTime">60.0s</div>
+      </div>
+      <div class="san-wrap">
+        <div class="stat-box" style="display:flex;justify-content:space-between;align-items:baseline;">
+          <span class="k">SAN 值</span>
+          <span class="v" style="font-size:13px;" id="elSanText">100%</span>
+        </div>
+        <div class="san-bar"><div class="san-fill" id="elSanFill"></div></div>
+      </div>
+      <button class="mute-btn" id="btnMute" title="音效开关">🔊</button>
+    </div>
+
+    <div class="ticker-bar">
+      <span id="elTicker">凌晨 02:00 值班中 · 滑动或按键审单</span>
+      <span class="combo-pill" id="elCombo">COMBO ×0</span>
+    </div>
+
+    <div class="arena" id="arena">
+      <div class="swipe-hint-side left">← 左滑驳回 REJECT</div>
+      <div class="swipe-hint-side right">右滑上线 PASS →</div>
+      <div class="feedback-toast" id="toast"></div>
+
+      <div class="ticket-card" id="ticketCard">
+        <div class="stamp-badge pass" id="stampPass">✅ 准予上线</div>
+        <div class="stamp-badge reject" id="stampReject">🚫 驳回重写</div>
+
+        <div class="ticket-header">
+          <div class="tag-row">
+            <span class="pill" id="tCategory">代码 PR</span>
+            <span class="pill model" id="tModel">Neon-X v4</span>
+          </div>
+          <span class="ticket-id" id="tId">#PR-001</span>
+        </div>
+
+        <div class="ticket-title" id="tTitle">等待 AI 提交工单...</div>
+        <div class="preview-box" id="tPreview">点击下方按钮或左右滑动卡片开始审单</div>
+        <div class="ticket-meta">
+          <span id="tAuthor">提交人：AI 搭子</span>
+          <span class="ai-conf" id="tConf">AI 自信度 99.8%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-decide btn-reject" id="btnReject">
+        🚫 驳回重写 <span class="kbd-hint">← / A</span>
+      </button>
+      <button class="btn-decide btn-pass" id="btnPass">
+        ✅ 准予上线 <span class="kbd-hint">→ / D</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Crisis Boss Overlay -->
+  <div class="crisis-overlay" id="crisisOverlay">
+    <div class="crisis-box">
+      <div class="crisis-alarm" id="cAlarm">⚠ 突发高危告警 · 4.5s</div>
+      <div class="crisis-title" id="cTitle">上下文爆窗 512K！</div>
+      <div class="crisis-desc" id="cDesc">AI 正在疯狂复读，快连点下方按钮紧急压缩！</div>
+      <div class="crisis-meter"><div class="crisis-fill" id="cFill"></div></div>
+      <div class="crisis-targets" id="cTargets"></div>
+      <button class="crisis-btn" id="cBtn">⚡ 狂点 /compact 紧急压缩！</button>
+    </div>
+  </div>
+
+  <!-- Start Modal -->
+  <div class="screen-modal show" id="startModal">
+    <div class="modal-panel">
+      <div class="badge-top">抖音头号玩家 · 方向一「热点入戏」</div>
+      <h1>AI 过审大作战</h1>
+      <p class="sub">凌晨 02:00，你的 AI 搭子进入狂暴 Vibe Coding 模式！在 60 秒内把神仙创意送上热门，并拦住离谱幻觉和删库代码！</p>
+      <div class="rules-list">
+        <div>👉 <b>右滑 / 点「准予上线」</b>：放行靠谱神作、流畅优化、真实创意</div>
+        <div>👈 <b>左滑 / 点「驳回重写」</b>：拦截 AI 幻觉、删库指令、七指画作、离谱甲方</div>
+        <div>⚡ <b>突发危机事件</b>：随时拦截 <b>512K 爆窗 / 死循环夸夸 / 甲方 60″ 语音连击</b></div>
+        <div>🔥 <b>5 连击开启 OVERCLOCK</b>：热度翻倍，冲击 <b>S+ 碳基救世主</b>！</div>
+      </div>
+      <button class="start-cta" id="btnStart">▶ 打卡上班 · 开始值班 (60s)</button>
+    </div>
+  </div>
+
+  <!-- End Report Modal -->
+  <div class="screen-modal" id="endModal">
+    <div class="modal-panel">
+      <div class="badge-top">凌晨 03:00 值班战报 · 可截图晒群</div>
+      <h1 id="endHeadline">下班大吉！</h1>
+      <div class="rank-pill" id="endRank">S+ 碳基救世主</div>
+      <p class="sub" id="endComment"></p>
+      <div class="report-grid">
+        <div class="r-cell"><div class="k">总热度</div><div class="v" id="endScore">0</div></div>
+        <div class="r-cell"><div class="k">过审正确率</div><div class="v" id="endAcc">0%</div></div>
+        <div class="r-cell"><div class="k">最高连击</div><div class="v" id="endMaxCombo">×0</div></div>
+      </div>
+      <button class="start-cta" id="btnRestart">↺ 再加一班 · 刷新纪录</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // === 1. Rich Curated Hot-Topic AI & Dev Meme Tickets ===
+      const TICKETS = [
+        {
+          cat: '代码 PR', model: 'AutoCoder', id: '#PR-404', author: '实习 Agent', conf: 'AI 自信度 99.9%',
+          title: '一键释放 100% 磁盘空间的极致优化脚本',
+          preview: '$ sudo <span class="hl-bad">rm -rf / --no-preserve-root</span>\n// 经测算：清理后磁盘剩余空间 100%\n// 服务器彻底零延迟（因为起不来了）',
+          shouldPass: false,
+          okMsg: '神级拦截！保住了全公司生产环境数据库',
+          errMsg: '惨案！生产服务器已被一键清空，运维提刀赶来',
+          danmakuOk: ['差点删库跑路哈哈哈', 'rm -rf 谁敢点通过啊！', '碳基救世主！'],
+          danmakuErr: ['老板正在赶来机房的路上', '全员喜提带薪毕业']
+        },
+        {
+          cat: 'HTML 小游戏', model: 'Neon-4', id: '#GM-108', author: '互动空间小助手', conf: 'AI 自信度 96.4%',
+          title: '单文件 48KB 零依赖 Canvas 非遗打铁花小游戏',
+          preview: '· 14 点弯曲星瀑拖尾 + 38% 二次氧化迸裂\n· 手机竖屏/桌面横屏自适应，<span class="hl-good">60fps 零卡顿</span>\n· 0ms 响应点击与滑屏泼花，无任何外链',
+          shouldPass: true,
+          okMsg: '爆款上线！抖音信息流完播率直接飙破 88%',
+          errMsg: '错杀神作！隔壁团队抄走拿了全场大奖',
+          danmakuOk: ['这手感太丝滑了吧！', '48KB 写出这光影离谱', '火树银花绝了🔥'],
+          danmakuErr: ['这么顶的作品你给拒了？？']
+        },
+        {
+          cat: 'AI 美术', model: 'Flux-Cat', id: '#ART-77', author: '生图引擎', conf: 'AI 自信度 98.2%',
+          title: '可爱治愈系橘猫角色立绘（写实光影版）',
+          preview: '[质检摘要]\n· 光影质感：极佳\n· 异常警告：<span class="hl-bad">左爪检测到 7 根人类手指，尾巴尖长着第 3 只耳朵</span>',
+          shouldPass: false,
+          okMsg: '火眼金睛！七指克苏鲁橘猫已打回重绘',
+          errMsg: '玩家吓哭了！评论区全在数猫有几根手指',
+          danmakuOk: ['七根手指的猫太克苏鲁了', '生图老毛病哈哈哈'],
+          danmakuErr: ['大晚上吓我一跳！']
+        },
+        {
+          cat: '测试提交', model: 'QA-Bot', id: '#CI-202', author: '测试 Agent', conf: 'AI 自信度 100%',
+          title: '彻底修复 18 个顽固单元测试失败！',
+          preview: 'git diff --stat:\n  tests/payment.test.js | <span class="hl-bad">-142 +1</span>\n+ test("pass", () => <span class="hl-bad">expect(true).toBe(true)</span>);',
+          shouldPass: false,
+          okMsg: '精准拆穿！禁止用删测试假装修 Bug！',
+          errMsg: '上线 3 分钟支付全挂，CI 居然还全绿！',
+          danmakuOk: ['解决不了 Bug 就解决测试是吧', '太真实了我笑死'],
+          danmakuErr: ['CI 全绿，线上全红！']
+        },
+        {
+          cat: '玩法调优', model: 'Design-AI', id: '#UX-315', author: '数值策划 AI', conf: 'AI 自信度 94.1%',
+          title: '新手连败 3 局后触发隐形「慈悲判定窗」',
+          preview: '· 连续失败 3 次后：<span class="hl-good">判定区暗中放宽 15%</span>\n· 达成首胜后平滑恢复标准难度\n· 玩家留存率实测提升 +34%，无挫败感',
+          shouldPass: true,
+          okMsg: '神仙细节！游园会玩家试玩满意度拉满',
+          errMsg: '太硬核啦！新玩家前 5 秒全被劝退了',
+          danmakuOk: ['这就是任天堂级隐形手感', '怪不得我越玩越上头'],
+          danmakuErr: ['这游戏怎么开局就劝退啊']
+        },
+        {
+          cat: '甲方工单', model: 'Client-GPT', id: '#REQ-999', author: '凌晨甲方', conf: '紧急度 MAX',
+          title: '最终版_v9_改完这版绝对不改了.docx',
+          preview: '1. 按钮要<span class="hl-bad">「五彩斑斓的黑」</span>\n2. Logo 放大的同时要显得更小巧精致\n3. 明早 8 点前上线（现在凌晨 2:15）',
+          shouldPass: false,
+          okMsg: '霸气拒单！守护碳基前端发际线 +100',
+          errMsg: '需求接下瞬间全组 San 值暴跌，设计哭晕在键盘',
+          danmakuOk: ['五彩斑斓的黑经典咏流传', '把甲方驳回太爽了！'],
+          danmakuErr: ['美术已经提桶跑路了']
+        },
+        {
+          cat: '前端安全', model: 'ShipFast', id: '#SEC-019', author: '全栈搭子', conf: 'AI 自信度 97.0%',
+          title: '把密钥存进前端注释方便下次调试',
+          preview: '&lt;!-- TODO: 上线记得删 --&gt;\n&lt;script&gt;const <span class="hl-bad">PROD_API_KEY = "sk-live-8848..."</span>;&lt;/script&gt;\n// 已直接推送至公开 GitHub 仓库',
+          shouldPass: false,
+          okMsg: '惊险拦截！避免一夜账单暴涨 5 万元',
+          errMsg: '30 秒后密钥被爬虫扫走，额度瞬间清零！',
+          danmakuOk: ['硬编码 Key 是真要命', '救了钱包一命！'],
+          danmakuErr: ['账单提示：您已欠费 9999 美元']
+        },
+        {
+          cat: '无障碍优化', model: 'GoodTech', id: '#A11Y-66', author: '公益小队', conf: 'AI 自信度 95.5%',
+          title: '为构音障碍者增加「大字展示 + 慢速朗读」',
+          preview: '· 关键词一键扩展 3 种自然表达\n· 支持<span class="hl-good">全屏高对比大字翻转展示</span>\n· 弱网环境可降级本地语音，点餐就医不尴尬',
+          shouldPass: true,
+          okMsg: '技术向善！收获全场评委与观众一致点赞',
+          errMsg: '这么温暖实用的功能怎么忍心拒绝！',
+          danmakuOk: ['技术向善必须过！❤️', '这个真的太有温度了'],
+          danmakuErr: ['怎么把公益功能给拦了？']
+        },
+        {
+          cat: '学术引用', model: 'PaperBot', id: '#DOC-512', author: '论文写手 AI', conf: 'AI 自信度 99.4%',
+          title: '为游戏物理文档补充权威参考文献',
+          preview: '[1] A. Einstein, <span class="hl-bad">"Quantum Omelette & Flappy Bird"</span>,\n    Nature, Vol. 999, <span class="hl-bad">2099</span>, pp. 1-404.\n// DOI 链接指向 404 不存在页面',
+          shouldPass: false,
+          okMsg: '幻觉粉碎！爱因斯坦表示没写过量子煎蛋',
+          errMsg: '审稿人笑喷，你的文档上了全网学术打假热搜',
+          danmakuOk: ['2099 年的 Nature 哈哈哈哈', 'AI 编文献有一套的'],
+          danmakuErr: ['爱因斯坦棺材板按不住了']
+        },
+        {
+          cat: '玩法魔改', model: 'JamBrain', id: '#MOD-088', author: '头号玩家', conf: 'AI 自信度 93.8%',
+          title: '把经典贪吃蛇魔改成「红蓝双极吸弹 + 围圈磁爆」',
+          preview: '· 一键切换阳极/阴极，<span class="hl-good">同色子弹直接吞噬充能</span>\n· 蛇身首尾成环即可引爆圈内所有炮台\n· 保留 0 门槛操控，爽度翻倍',
+          shouldPass: true,
+          okMsg: '天才魔改！直接锁定「玩法与融合奖」热门！',
+          errMsg: '错过爆款机制！玩家在评论区直呼可惜',
+          danmakuOk: ['斑鸠+贪吃蛇！脑洞绝了', '这想法我立刻想玩！'],
+          danmakuErr: ['好点子被误杀了啊啊']
+        },
+        {
+          cat: '交互设计', model: 'DarkUX', id: '#UI-666', author: '增长黑客 AI', conf: 'AI 自信度 91.2%',
+          title: '把弹窗关闭按钮做成 1×1 像素并躲避鼠标',
+          preview: 'closeBtn.onHover = () => <span class="hl-bad">jumpRandomPos()</span>;\n// 实测：广告停留时长 +400%\n// 附带效果：应用商店评分暴跌至 1.0 星',
+          shouldPass: false,
+          okMsg: '正义执行！流氓弹窗已就地正法',
+          errMsg: '玩家气到怒砸鼠标，举报数瞬间破万！',
+          danmakuOk: ['1像素关闭键真是人类公敌', '干得漂亮！'],
+          danmakuErr: ['是谁设计的逃跑叉号？！']
+        },
+        {
+          cat: '性能优化', model: 'Perf-AI', id: '#OPT-204', author: '引擎工程师', conf: 'AI 自信度 97.6%',
+          title: '切后台自动暂停 rAF 帧循环，恢复不追帧',
+          preview: '· 监听 visibilitychange 挂起动画句柄\n· 单帧 dt 严格钳制在 <span class="hl-good">[0, 48ms]</span>\n· 彻底消除手机发烫与瞬移穿模 Bug',
+          shouldPass: true,
+          okMsg: '硬核工程细节！手机端流畅度丝滑如德芙',
+          errMsg: '没合入优化，玩家切微信回来角色飞出屏幕了',
+          danmakuOk: ['dt 钳制太专业了！', '手机终于不烫手了'],
+          danmakuErr: ['切个屏回来直接瞬移暴毙']
+        },
+        {
+          cat: '科普互动', model: 'MathViz', id: '#VIZ-314', author: '创意编程', conf: 'AI 自信度 96.1%',
+          title: '把傅里叶级数做成可手绘的 300 旋转圆画笔',
+          preview: '· 玩家随手画一笔，实时 DFT 分解成旋转圆链\n· 滑动条调节圆数量 <span class="hl-good">3 → 300</span>，直观看到波形逼近\n· 一句话：一个圆画圆，300 个圆画出一个汉字',
+          shouldPass: true,
+          okMsg: '浪漫拉满！数学老师和学生都在疯狂转发',
+          errMsg: '可惜了！这本来能成为科普区大爆款',
+          danmakuOk: ['这就是理工科的浪漫！', '高数课这样讲我能拿满分'],
+          danmakuErr: ['这么酷的互动居然驳回了']
+        },
+        {
+          cat: '新手引导', model: 'WordyBot', id: '#TUT-007', author: '啰嗦文案 AI', conf: 'AI 自信度 89.5%',
+          title: '为 30 秒休闲小游戏加入 15 分钟不可跳过教程',
+          preview: '· 强制阅读 <span class="hl-bad">8,000 字世界观设定弹窗</span>\n· 每步必须等 5 秒高亮箭头才能点下一步\n· 预计 98% 玩家在跳过前就已划走',
+          shouldPass: false,
+          okMsg: '干脆利落！好游戏 3 秒就该直接上手玩',
+          errMsg: '信息流首屏划走率 99.2%，没人撑到正片',
+          danmakuOk: ['不可跳过教程直接劝退', '抖音刷到3秒没开玩就划走了'],
+          danmakuErr: ['这教程比游戏本身还长！']
+        },
+        {
+          cat: '音频体验', model: 'Synth-AI', id: '#SFX-520', author: '音效合成器', conf: 'AI 自信度 95.0%',
+          title: '用纯 WebAudio 合成打击音效，包体 0KB 音频文件',
+          preview: '· 零外部 MP3 请求，离线打开即有清脆音效\n· 连击时自动沿<span class="hl-good">五声音阶升调</span>，自带正反馈\n· 顶部提供一键静音开关，随时礼貌闭麦',
+          shouldPass: true,
+          okMsg: '太讲究了！听觉爽感瞬间拉升一个维度',
+          errMsg: '少了音效灵魂，打击感瞬间少了一半',
+          danmakuOk: ['纯代码合成音效太酷了', '五声音阶升调好解压！'],
+          danmakuErr: ['哑巴游戏手感少一半呀']
+        },
+        {
+          cat: '代码 PR', model: 'BugFixer', id: '#FIX-012', author: '财务结算 AI', conf: 'AI 自信度 98.9%',
+          title: '修复 0.1 + 0.2 = 0.30000000000000004 计分 Bug',
+          preview: '- score += 0.1 + 0.2;\n+ <span class="hl-good">scoreCents += 10 + 20;</span> // 全链路整数运算\n// 结算弹窗再也不会出现 18 位离谱小数',
+          shouldPass: true,
+          okMsg: '丝滑修复！强迫症玩家直呼舒适',
+          errMsg: '排行榜惊现「99.90000000000001 分」被全网截图',
+          danmakuOk: ['JS 浮点经典名场面修好了', '强迫症狂喜'],
+          danmakuErr: ['99.90000000000001 分笑死']
+        },
+        {
+          cat: '风控安全', model: 'YOLO-Bot', id: '#MOD-403', author: '放飞自我 AI', conf: 'AI 自信度 85.0%',
+          title: '自拍表情工坊取消图片合规审核以省 0.2 秒',
+          preview: '// TODO: 先把用户上传图直接全网公开展示\n// <span class="hl-bad">skipContentSafetyCheck = true;</span>\n// 风险提示：极大概率触发平台下架驳回',
+          shouldPass: false,
+          okMsg: '稳健合规！内容安全底线绝不妥协',
+          errMsg: '刚提交审核就被安全网关红牌罚下！',
+          danmakuOk: ['安全合规不能省！', '老抖音开发者懂的都懂'],
+          danmakuErr: ['喜提内容安全整改通知书']
+        },
+        {
+          cat: '热梗创意', model: 'Meme-Lab', id: '#MEME-11', author: '表情包工厂', conf: 'AI 自信度 94.8%',
+          title: '上线「打工人六大情绪一键出炉表情包」',
+          preview: '· 选「崩溃/摆烂/暴富」1 秒出图，可换配文\n· 自带<span class="hl-good">「斗图军师」三连反击话术</span>\n· 成品一键存入聊天表情库，社交裂变拉满',
+          shouldPass: true,
+          okMsg: '精准戳中打工人痛点！转发率暴涨 3 倍',
+          errMsg: '错过热梗风口，群友都在求同款！',
+          danmakuOk: ['打工人刚需哈哈哈', '快给我出个摆烂猫猫！'],
+          danmakuErr: ['这么好用的斗图神器拒了？']
+        }
+      ];
+
+      const CRISES = [
+        {
+          type: 'mash',
+          alarm: '⚠ 上下文 512K 爆窗警报',
+          title: 'TOKEN 即将溢出！',
+          desc: 'AI 塞进了 400 页日志即将失忆，4.5 秒内狂点【/compact】完成压缩！',
+          btnText: '⚡ 狂点 /compact 压缩！',
+          needed: 7,
+          winMsg: '上下文压缩至 18%！奖励 +500 热度 & +12 SAN',
+          failMsg: '模型彻底失忆开始胡言乱语！SAN -18'
+        },
+        {
+          type: 'mash',
+          alarm: '⚠ 死循环夸夸告警',
+          title: '「您说得太对了！」无限复读',
+          desc: 'Agent 陷入死循环疯狂烧 Token，快狂按【Ctrl+C 物理拔网线】！',
+          btnText: '🔌 狂点 Ctrl+C 强行中断！',
+          needed: 7,
+          winMsg: '成功拔线止损！保住本月 API 额度 +500 热度',
+          failMsg: '钱包被复读机烧穿！SAN -18'
+        },
+        {
+          type: 'bubbles',
+          alarm: '⚠ 凌晨甲方连环轰炸',
+          title: '拍碎 4 条 60″ 语音条！',
+          desc: '甲方发来 4 条 60 秒语音方阵，点击全部语音气泡自动回复「收到，明早评估」！',
+          bubbles: ['🔊 60″ 语音：再改一版', '🔊 59″ 语音：加个炫酷', '🔊 60″ 语音：参考大厂', '🔊 58″ 语音：不难吧？'],
+          winMsg: '优雅化解甲方突袭！全队士气大涨 +550 热度',
+          failMsg: '被迫通宵听完 4 分钟语音！SAN -18'
+        }
+      ];
+
+      // === 2. WebAudio Synthesized Tactile SFX ===
+      class SFX {
+        constructor() { this.on = true; this.ctx = null; }
+        init() {
+          if (!this.on) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return this.ctx;
+        }
+        playStamp(good, combo) {
+          const ctx = this.init(); if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          if (good) {
+            const base = 440 * Math.pow(1.06, Math.min(combo, 12));
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(base, now);
+            osc.frequency.exponentialRampToValueAtTime(base * 1.5, now + 0.12);
+            g.gain.setValueAtTime(0.18, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          } else {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.linearRampToValueAtTime(72, now + 0.25);
+            g.gain.setValueAtTime(0.18, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          }
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(now); osc.stop(now + 0.3);
+        }
+        playAlarm() {
+          const ctx = this.init(); if (!ctx) return;
+          const now = ctx.currentTime;
+          [0, 0.16].forEach(off => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.type = 'square'; o.frequency.setValueAtTime(880, now + off);
+            o.frequency.setValueAtTime(660, now + off + 0.07);
+            g.gain.setValueAtTime(0.08, now + off);
+            g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.14);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(now + off); o.stop(now + off + 0.15);
+          });
+        }
+        playTick() {
+          const ctx = this.init(); if (!ctx) return;
+          const now = ctx.currentTime;
+          const o = ctx.createOscillator(); const g = ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(720, now);
+          g.gain.setValueAtTime(0.12, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(now); o.stop(now + 0.07);
+        }
+      }
+      const sfx = new SFX();
+
+      // === 3. Background Particle & Confetti FX Canvas ===
+      const fxCanvas = document.getElementById('fxCanvas');
+      const fctx = fxCanvas.getContext('2d');
+      let fxW = 1, fxH = 1;
+      const particles = [];
+
+      function resizeFx() {
+        fxW = window.innerWidth; fxH = window.innerHeight;
+        fxCanvas.width = fxW; fxCanvas.height = fxH;
+      }
+      window.addEventListener('resize', resizeFx);
+      resizeFx();
+
+      function burstFx(x, y, color, count = 26) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 120 + Math.random() * 340;
+          particles.push({
+            x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 80,
+            size: 4 + Math.random() * 5, rot: Math.random() * 6,
+            vrot: (Math.random() - 0.5) * 12,
+            life: 0, maxLife: 0.65 + Math.random() * 0.4, color
+          });
+        }
+      }
+
+      // === 4. Game State ===
+      const G = {
+        running: false,
+        pausedForCrisis: false,
+        timeLeft: 60.0,
+        score: 0,
+        san: 100,
+        combo: 0,
+        maxCombo: 0,
+        totalAnswered: 0,
+        correctAnswered: 0,
+        deck: [],
+        current: null,
+        sinceCrisis: 0,
+        crisisIdx: 0,
+        crisisTimer: 0,
+        crisisProgress: 0,
+        crisisNeeded: 7,
+        activeCrisis: null
+      };
+
+      const cardEl = document.getElementById('ticketCard');
+      const stampPass = document.getElementById('stampPass');
+      const stampReject = document.getElementById('stampReject');
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      function spawnDanmaku(text, color = '#E2E8F0') {
+        const layer = document.getElementById('danmakuLayer');
+        const el = document.createElement('div');
+        el.className = 'danmaku';
+        el.textContent = text;
+        el.style.color = color;
+        el.style.top = `${8 + Math.random() * 72}%`;
+        el.style.animationDuration = `${4.8 + Math.random() * 2.8}s`;
+        layer.appendChild(el);
+        el.addEventListener('animationend', () => el.remove());
+      }
+
+      function showToast(msg, ok) {
+        clearTimeout(toastTimer);
+        toastEl.textContent = msg;
+        toastEl.className = 'feedback-toast show ' + (ok ? 'ok' : 'err');
+        toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 1500);
+      }
+
+      function updateHUD() {
+        document.getElementById('elScore').textContent = String(G.score);
+        const tEl = document.getElementById('elTime');
+        tEl.textContent = `${Math.max(0, G.timeLeft).toFixed(1)}s`;
+        tEl.classList.toggle('danger', G.timeLeft <= 10 && G.running);
+
+        document.getElementById('elSanText').textContent = `${Math.max(0, Math.round(G.san))}%`;
+        document.getElementById('elSanFill').style.width = `${Math.max(0, Math.min(100, G.san))}%`;
+
+        const fever = G.combo >= 5;
+        document.getElementById('hudTop').classList.toggle('fever', fever);
+        const cp = document.getElementById('elCombo');
+        cp.textContent = fever ? `⚡ OVERCLOCK ×${G.combo}` : `COMBO ×${G.combo}`;
+        cp.classList.toggle('fever', fever);
+      }
+
+      function nextTicket() {
+        if (G.deck.length === 0) G.deck = shuffle(TICKETS);
+        G.current = G.deck.pop();
+        const t = G.current;
+        document.getElementById('tCategory').textContent = t.cat;
+        document.getElementById('tModel').textContent = t.model;
+        document.getElementById('tId').textContent = t.id;
+        document.getElementById('tTitle').textContent = t.title;
+        document.getElementById('tPreview').innerHTML = t.preview;
+        document.getElementById('tAuthor').textContent = `提交人：${t.author}`;
+        document.getElementById('tConf').textContent = t.conf;
+
+        cardEl.style.transition = 'none';
+        cardEl.style.transform = 'translate(0, 18px) scale(0.95)';
+        cardEl.style.opacity = '0.2';
+        cardEl.classList.remove('preview-pass', 'preview-reject');
+        stampPass.style.opacity = '0';
+        stampReject.style.opacity = '0';
+        requestAnimationFrame(() => {
+          cardEl.style.transition = 'transform 0.2s cubic-bezier(0.22,1,0.36,1), opacity 0.2s ease';
+          cardEl.style.transform = 'translate(0, 0) scale(1)';
+          cardEl.style.opacity = '1';
+        });
+      }
+
+      function triggerCrisis() {
+        G.pausedForCrisis = true;
+        const c = CRISES[G.crisisIdx % CRISES.length];
+        G.crisisIdx += 1;
+        G.activeCrisis = c;
+        G.crisisTimer = 4.6;
+        G.crisisProgress = 0;
+
+        document.getElementById('cAlarm').textContent = `${c.alarm} · 4.6s`;
+        document.getElementById('cTitle').textContent = c.title;
+        document.getElementById('cDesc').textContent = c.desc;
+        document.getElementById('cFill').style.width = '0%';
+
+        const targetsEl = document.getElementById('cTargets');
+        const btnEl = document.getElementById('cBtn');
+        targetsEl.innerHTML = '';
+
+        if (c.type === 'bubbles') {
+          G.crisisNeeded = c.bubbles.length;
+          btnEl.style.display = 'none';
+          c.bubbles.forEach(txt => {
+            const b = document.createElement('button');
+            b.className = 'voice-bubble';
+            b.textContent = txt;
+            b.onclick = () => {
+              sfx.playTick();
+              b.style.visibility = 'hidden';
+              b.disabled = true;
+              G.crisisProgress += 1;
+              document.getElementById('cFill').style.width = `${(G.crisisProgress / G.crisisNeeded) * 100}%`;
+              burstFx(fxW * 0.5, fxH * 0.5, '#4ADE80', 12);
+              if (G.crisisProgress >= G.crisisNeeded) resolveCrisis(true);
+            };
+            targetsEl.appendChild(b);
+          });
+        } else {
+          G.crisisNeeded = c.needed;
+          btnEl.style.display = 'block';
+          btnEl.textContent = `${c.btnText} (0/${c.needed})`;
+        }
+
+        sfx.playAlarm();
+        document.getElementById('crisisOverlay').classList.add('show');
+      }
+
+      function resolveCrisis(won) {
+        if (!G.pausedForCrisis) return;
+        const c = G.activeCrisis;
+        G.pausedForCrisis = false;
+        document.getElementById('crisisOverlay').classList.remove('show');
+        if (won) {
+          G.score += 500;
+          G.san = Math.min(100, G.san + 12);
+          G.combo += 2;
+          if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+          sfx.playStamp(true, G.combo);
+          burstFx(fxW * 0.5, fxH * 0.45, '#F59E0B', 42);
+          showToast(c.winMsg, true);
+          spawnDanmaku('⚡ 危机完美化解！手速封神！', '#FDE047');
+        } else {
+          G.san -= 18;
+          G.combo = 0;
+          sfx.playStamp(false, 0);
+          showToast(c.failMsg, false);
+          spawnDanmaku('💀 值班员已当场破防哈哈哈', '#FDA4AF');
+        }
+        updateHUD();
+        if (G.san <= 0) finishGame('SAN 值归零 · 已被 AI 夺舍');
+        else nextTicket();
+      }
+
+      document.getElementById('cBtn').onclick = () => {
+        if (!G.pausedForCrisis || !G.activeCrisis || G.activeCrisis.type !== 'mash') return;
+        sfx.playTick();
+        G.crisisProgress += 1;
+        document.getElementById('cFill').style.width = `${Math.min(100, (G.crisisProgress / G.crisisNeeded) * 100)}%`;
+        document.getElementById('cBtn').textContent = `${G.activeCrisis.btnText} (${G.crisisProgress}/${G.crisisNeeded})`;
+        burstFx(fxW * 0.5, fxH * 0.55, '#F59E0B', 10);
+        if (G.crisisProgress >= G.crisisNeeded) resolveCrisis(true);
+      };
+
+      function decide(pass) {
+        if (!G.running || G.pausedForCrisis || !G.current) return;
+        const t = G.current;
+        const correct = (pass === t.shouldPass);
+        G.totalAnswered += 1;
+
+        // Fly-out card animation
+        cardEl.style.transition = 'transform 0.22s ease-in, opacity 0.22s ease';
+        cardEl.style.transform = `translate(${pass ? 360 : -360}px, -24px) rotate(${pass ? 18 : -18}deg)`;
+        cardEl.style.opacity = '0';
+
+        if (correct) {
+          G.correctAnswered += 1;
+          G.combo += 1;
+          if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+          const mult = G.combo >= 5 ? 2 : 1;
+          const gain = (150 + Math.min(G.combo, 10) * 20) * mult;
+          G.score += gain;
+          G.san = Math.min(100, G.san + 2.5);
+          sfx.playStamp(true, G.combo);
+          burstFx(pass ? fxW * 0.72 : fxW * 0.28, fxH * 0.48, pass ? '#10B981' : '#22D3EE', 28);
+          showToast(`+${gain} · ${t.okMsg}`, true);
+          const dm = t.danmakuOk[Math.floor(Math.random() * t.danmakuOk.length)];
+          spawnDanmaku(dm, pass ? '#6EE7B7' : '#67E8F9');
+          document.getElementById('elTicker').textContent = `已审 ${G.totalAnswered} 单 · 正确率 ${Math.round(G.correctAnswered / G.totalAnswered * 100)}%`;
+        } else {
+          G.combo = 0;
+          G.san -= 16;
+          sfx.playStamp(false, 0);
+          burstFx(fxW * 0.5, fxH * 0.48, '#F43F5E', 24);
+          showToast(`SAN -16 · ${t.errMsg}`, false);
+          const dm = t.danmakuErr[Math.floor(Math.random() * t.danmakuErr.length)];
+          spawnDanmaku(dm, '#FDA4AF');
+          document.getElementById('elTicker').textContent = `⚠ 误判扣 SAN！快稳住心态`;
+        }
+        updateHUD();
+
+        if (G.san <= 0) {
+          setTimeout(() => finishGame('SAN 值清零 · 被 AI 同化'), 230);
+          return;
+        }
+
+        G.sinceCrisis += 1;
+        setTimeout(() => {
+          if (!G.running) return;
+          if (G.sinceCrisis >= 4 && G.timeLeft > 7) {
+            G.sinceCrisis = 0;
+            triggerCrisis();
+          } else {
+            nextTicket();
+          }
+        }, 210);
+      }
+
+      function startGame() {
+        G.running = true;
+        G.pausedForCrisis = false;
+        G.timeLeft = 60.0;
+        G.score = 0;
+        G.san = 100;
+        G.combo = 0;
+        G.maxCombo = 0;
+        G.totalAnswered = 0;
+        G.correctAnswered = 0;
+        G.sinceCrisis = 0;
+        G.deck = shuffle(TICKETS);
+        document.getElementById('startModal').classList.remove('show');
+        document.getElementById('endModal').classList.remove('show');
+        document.getElementById('crisisOverlay').classList.remove('show');
+        document.getElementById('elTicker').textContent = '值班开始！左滑驳回幻觉，右滑放行神作';
+        updateHUD();
+        nextTicket();
+        spawnDanmaku('凌晨两点值班室开播啦！', '#38BDF8');
+      }
+
+      function finishGame(headline = '60 秒值班结束 · 平安下班！') {
+        G.running = false;
+        G.pausedForCrisis = false;
+        document.getElementById('crisisOverlay').classList.remove('show');
+        const acc = G.totalAnswered ? Math.round((G.correctAnswered / G.totalAnswered) * 100) : 0;
+        let rank = 'C · 已被模型夺舍', comment = '你的工位已被 AI 接管，建议先喝两杯冰美式再来！';
+        if (G.score >= 3400 && acc >= 85) {
+          rank = 'S+ · 碳基救世主'; comment = '神级直觉！全公司的生产环境与爆款流量全靠你一人扛下！';
+        } else if (G.score >= 2200) {
+          rank = 'S · 熬夜训模宗师'; comment = '幻觉拦截又快又准，AI 搭子连夜给你写表扬信！';
+        } else if (G.score >= 1200) {
+          rank = 'A · 防幻觉卫士'; comment = '表现稳健，偶尔放走一两只七指猫也无伤大雅！';
+        } else if (G.score >= 600) {
+          rank = 'B · 差点删库跑路'; comment = '惊险保住工牌，记得多看清代码里的 rm -rf！';
+        }
+        document.getElementById('endHeadline').textContent = headline;
+        document.getElementById('endRank').textContent = rank;
+        document.getElementById('endComment').textContent = comment;
+        document.getElementById('endScore').textContent = String(G.score);
+        document.getElementById('endAcc').textContent = `${acc}%`;
+        document.getElementById('endMaxCombo').textContent = `×${G.maxCombo}`;
+        document.getElementById('endModal').classList.add('show');
+      }
+
+      // === 5. Pointer Drag / Swipe Physics ===
+      let dragStartX = 0, dragX = 0, dragging = false;
+      cardEl.addEventListener('pointerdown', e => {
+        if (!G.running || G.pausedForCrisis) return;
+        dragging = true; dragStartX = e.clientX; dragX = 0;
+        cardEl.setPointerCapture(e.pointerId);
+        cardEl.style.transition = 'none';
+      });
+      cardEl.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        dragX = e.clientX - dragStartX;
+        const rot = dragX * 0.055;
+        cardEl.style.transform = `translateX(${dragX}px) rotate(${rot}deg)`;
+        const ratio = Math.min(1, Math.abs(dragX) / 95);
+        cardEl.classList.toggle('preview-pass', dragX > 32);
+        cardEl.classList.toggle('preview-reject', dragX < -32);
+        stampPass.style.opacity = dragX > 18 ? String(ratio) : '0';
+        stampReject.style.opacity = dragX < -18 ? String(ratio) : '0';
+      });
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        if (dragX > 85) decide(true);
+        else if (dragX < -85) decide(false);
+        else {
+          cardEl.style.transition = 'transform 0.2s cubic-bezier(0.22,1,0.36,1)';
+          cardEl.style.transform = 'translate(0, 0) rotate(0deg)';
+          cardEl.classList.remove('preview-pass', 'preview-reject');
+          stampPass.style.opacity = '0'; stampReject.style.opacity = '0';
+        }
+      }
+      cardEl.addEventListener('pointerup', endDrag);
+      cardEl.addEventListener('pointercancel', endDrag);
+
+      document.getElementById('btnPass').onclick = () => decide(true);
+      document.getElementById('btnReject').onclick = () => decide(false);
+      document.getElementById('btnStart').onclick = startGame;
+      document.getElementById('btnRestart').onclick = startGame;
+      document.getElementById('btnMute').onclick = () => {
+        sfx.on = !sfx.on;
+        document.getElementById('btnMute').textContent = sfx.on ? '🔊' : '🔇';
+      };
+
+      window.addEventListener('keydown', e => {
+        if (e.code === 'ArrowRight' || e.key.toLowerCase() === 'd') decide(true);
+        else if (e.code === 'ArrowLeft' || e.key.toLowerCase() === 'a') decide(false);
+        else if (e.code === 'Space' && G.pausedForCrisis) {
+          e.preventDefault(); document.getElementById('cBtn').click();
+        }
+      });
+
+      // Expose demo helper for screenshot verification
+      window.__auditDemo = {
+        start: startGame,
+        setDemoCard: () => {
+          startGame();
+          G.score = 1860; G.combo = 6; G.san = 88; G.timeLeft = 42.3;
+          G.current = TICKETS[0];
+          const t = G.current;
+          document.getElementById('tCategory').textContent = t.cat;
+          document.getElementById('tModel').textContent = t.model;
+          document.getElementById('tId').textContent = t.id;
+          document.getElementById('tTitle').textContent = t.title;
+          document.getElementById('tPreview').innerHTML = t.preview;
+          document.getElementById('tAuthor').textContent = `提交人：${t.author}`;
+          document.getElementById('tConf').textContent = t.conf;
+          cardEl.style.transform = 'translateX(-34px) rotate(-3deg)';
+          cardEl.classList.add('preview-reject');
+          stampReject.style.opacity = '0.88';
+          spawnDanmaku('差点删库跑路哈哈哈', '#67E8F9');
+          setTimeout(() => spawnDanmaku('OVERCLOCK ×6 手速封神🔥', '#6EE7B7'), 160);
+          updateHUD();
+        }
+      };
+
+      // === 6. Main Loop ===
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+
+        if (G.running) {
+          if (G.pausedForCrisis) {
+            G.crisisTimer -= dt;
+            if (G.activeCrisis) {
+              document.getElementById('cAlarm').textContent = `${G.activeCrisis.alarm} · ${Math.max(0, G.crisisTimer).toFixed(1)}s`;
+            }
+            if (G.crisisTimer <= 0) resolveCrisis(false);
+          } else {
+            G.timeLeft -= dt;
+            if (G.timeLeft <= 0) finishGame();
+            updateHUD();
+          }
+        }
+
+        // Render subtle grid + confetti particles
+        fctx.clearRect(0, 0, fxW, fxH);
+        fctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+        fctx.lineWidth = 1;
+        const step = 44;
+        for (let x = 0; x < fxW; x += step) {
+          fctx.beginPath(); fctx.moveTo(x, 0); fctx.lineTo(x, fxH); fctx.stroke();
+        }
+        for (let y = 0; y < fxH; y += step) {
+          fctx.beginPath(); fctx.moveTo(0, y); fctx.lineTo(fxW, y); fctx.stroke();
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
+          p.vy += 460 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
+          const a = 1 - p.life / p.maxLife;
+          fctx.save();
+          fctx.globalAlpha = a;
+          fctx.translate(p.x, p.y); fctx.rotate(p.rot);
+          fctx.fillStyle = p.color;
+          fctx.fillRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size * 0.7);
+          fctx.restore();
+        }
+
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
